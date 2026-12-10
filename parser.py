@@ -1,233 +1,172 @@
-#brainfuck parser for brain rotted people like me
-counter = 0 
-jcounter = 0
-
-currently_doing_operators = False
-add = False
-minus = False
-
-currently_doing_j = False
-j_add = False
-j_minus = False
-
-def print_operators(counter):
-    global currently_doing_operators, add, minus
-    if currently_doing_operators:
-        if add:
-            converted.write(" " * indent_amount)
-            converted.write(f"memory[j] = (memory[j]+{counter})%256\n")
-
-        elif minus:
-            converted.write(" " * indent_amount)
-            converted.write(f"memory[j] = (memory[j]-{counter})%256\n")
-
-        currently_doing_operators = False
-        add = False
-        minus = False
-
-def jprinter(jcounter):
-	global currently_doing_j, j_add, j_minus
-	if currently_doing_j:
-		if j_add:
-			converted.write(" "*indent_amount)
-			converted.write(f"j += {jcounter}\n")
-		elif j_minus:
-			converted.write(" "*indent_amount)
-			converted.write(f"j -= {jcounter}\n")
-
-	currently_doing_j = False
-	j_add = False
-	j_minus = False
-
-
-with open ("brainfix.py","r") as file:
-	brainfix = file.read()
-
-print("Starting to parse. Saving results in parsed.txt")
-
-brainfix = "".join(c for c in brainfix if c in "+-<>[],.")
-length = len(brainfix)
-
-parsed = open("parsed.txt", "w")
-converted = open("converted.py", "w")
-length = len(brainfix)
-
-counter = 0
-i = 0
-indent_amount = 0
-while i<length:
-	curr_symbol = brainfix[i]
-	counter += 1
-	
-	if curr_symbol == "[":
-		parsed.write("\n")
-		parsed.write(" " * indent_amount + "Begin loop\n")
-		counter = 0
-		indent_amount += 4
-
-	elif curr_symbol == "]":
-		indent_amount -= 4
-		parsed.write(" " * indent_amount + "Ended loop\n\n")
-		counter = 0
-
-
-	if i+1 == length or curr_symbol != brainfix[i+1]:
-		if curr_symbol == "<":
-			parsed.write(" "*indent_amount)
-			parsed.write(f"mov {counter} left\n")
-		
-		elif curr_symbol == ">":
-			parsed.write(" "*indent_amount)
-			parsed.write(f"mov {counter} right\n")
-		
-		elif curr_symbol == "+":
-			parsed.write(" "*indent_amount)
-			parsed.write(f"inc by {counter}\n")
-		
-		elif curr_symbol == "-":
-			parsed.write(" "*indent_amount)
-			parsed.write(f"minus by {counter}\n")
-		
-		elif curr_symbol == ",":
-			parsed.write(" "*indent_amount)
-			parsed.write(f"input {counter} chars\n")
-		
-		elif curr_symbol == ".":
-			parsed.write(" "*indent_amount)
-			parsed.write("Output the char\n")
-
-		counter = 0
-	i += 1
-
-print("Starting transpiler")
+import sys
+from itertools import groupby
+import re
+
+
+def write_line(output, indent, text):
+    output.write(" " * indent + text + "\n")
+
+
+def parse(code, output):
+    indent = 0
+
+    for symbol, group in groupby(code):
+        count = sum(1 for _ in group)
+
+        if symbol == "[":
+            for _ in range(count):
+                output.write("\n")
+                write_line(output, indent, "Begin loop")
+                indent += 4
+
+        elif symbol == "]":
+            for _ in range(count):
+                indent -= 4
+                write_line(output, indent, "Ended loop")
+                output.write("\n")
+
+        elif symbol == "<":
+            write_line(output, indent, f"mov {count} left")
+        elif symbol == ">":
+            write_line(output, indent, f"mov {count} right")
+        elif symbol == "+":
+            write_line(output, indent, f"inc by {count}")
+        elif symbol == "-":
+            write_line(output, indent, f"minus by {count}")
+        elif symbol == ",":
+            write_line(output, indent, f"input {count} chars")
+        elif symbol == ".":
+            write_line(output, indent, "Output the char")
+
+
+def transpile(code, output):
+    output.write("import sys\n")
+    output.write("j = 0\n")
+    output.write("memory = [0] * 3000000\n")
+
+    indent = 0
+    i = 0
+
+    while i < len(code):
+        if code[i:i + 2] == "[]":
+            write_line(output, indent, "while memory[j] != 0:")
+            write_line(output, indent + 4, "pass")
+            i += 2
+            continue
+
+        if code[i:i + 3] in ("[-]", "[+]"):
+            write_line(output, indent, "memory[j] = 0  # Reset variable")
+            i += 3
+            continue
+
+        symbol = code[i]
+
+        if symbol == "[":
+            write_line(output, indent, "while memory[j] != 0:")
+            indent += 4
+            i += 1
+            continue
+
+        if symbol == "]":
+            indent -= 4
+            i += 1
+            continue
+
+        # Count consecutive copies of the current command.
+        end = i + 1
+        while end < len(code) and code[end] == symbol:
+            end += 1
+        count = end - i
+
+        if symbol == ">":
+            write_line(output, indent, f"j += {count}")
+        elif symbol == "<":
+            write_line(output, indent, f"j -= {count}")
+        elif symbol == "+":
+            write_line(output, indent, f"memory[j] = (memory[j]+{count})%256")
+        elif symbol == "-":
+            write_line(output, indent, f"memory[j] = (memory[j]-{count})%256")
+        elif symbol == ",":
+            for _ in range(count):
+                write_line(output, indent, "memory[j] = ord(sys.stdin.buffer.read(1))")
+        elif symbol == ".":
+            for _ in range(count):
+                write_line(output, indent, 'print(chr(memory[j]), end="")')
+
+        i = end
+
+
+def memory_map(file, max_steps=1000000):
+    namespace = {}
+    steps = 0
 
-counter = 0
-jcounter = 0
+    def trace(frame, event, arg):
+        
+            nonlocal steps
 
+            if frame.f_globals is not namespace:
+                return None
 
-parsed.write("Python interpretation. All rights not reserved \n")
+            if frame.f_globals is namespace:
+                if event == "line":
+                    steps += 1
 
-converted.write("import sys\n")
+                    if (steps > max_steps):
+                        raise RuntimeError("Infinite loop encountered likely")
 
-memory = [0] * 30000
+                
+                if event in ("line", "return"):
+                    j = namespace.get("j", 0)
+                    if j < 0:
+                        try:
+                            raise RuntimeError("Negative index reached")
+                        except RuntimeError as e:
+                            print(e)
 
-i = 0
-j = 0
-converted.write("j = 0 \n")
+                    elif j >= 3000000:
+                        raise RuntimeError("Pointer limit exceeded")
+            return trace
+    
+    prev_trace = sys.gettrace()
+    sys.settrace(trace)
 
-indent_amount = 0
-converted.write("memory = [0] * 30000\n")
 
-while i < length:
-	if brainfix[i:i+2] == "[]":
-		converted.write(" " * indent_amount)
-		converted.write("while memory[j] != 0:\n")
-		converted.write(" " * (indent_amount + 4))
-		converted.write("pass\n")
-		i += 2
-		continue
+    try:
+        exec(compile(file.read(), file.name, "exec"), namespace)
+    finally:
+        sys.settrace(prev_trace)
+    
+    return namespace["memory"]
 
-	if brainfix[i:i+3] in ("[-]", "[+]"):
-		converted.write(" " * indent_amount)
-		converted.write("memory[j] = 0  # Reset variable\n")
-		i += 3
-		continue
+                    
 
 
-	if brainfix[i] == "[":
-		converted.write(" "*indent_amount)
-		converted.write(f"while memory[j] != 0:\n")
-		indent_amount += 4
-	elif brainfix[i] == "]":
-		indent_amount -= 4
-	
-	elif brainfix[i] == ">":
-		currently_doing_j = True
-		jcounter += 1
-		j_add = True
-		j_minus = False
-		# converted.write(" " * indent_amount + "j += 1\n")
-	elif brainfix[i] == "<":
-		currently_doing_j = True
-		jcounter += 1
-		j_add = False
-		j_minus = True
-		# converted.write(" " * indent_amount + "j -= 1\n")
-	
-	elif brainfix[i] == ",":
-		converted.write(" " * indent_amount)
-		converted.write("memory[j] = ord(sys.stdin.buffer.read(1))\n")
-	elif brainfix[i] == ".":
-		converted.write(" "*indent_amount)
-		converted.write('print(chr(memory[j]), end="")\n')
-	
-	elif brainfix[i] == "+":
-		currently_doing_operators = True
-		add = True
-		minus = False
-		counter += 1
-		# converted.write(f"memory[j] = (memory[j]+1)%256\n")
-	elif brainfix[i] == "-":
-		currently_doing_operators = True
-		minus = True
-		add = False
-		counter += 1
-		# converted.write(f"memory[j] = (memory[j]-1)%256\n")
+    return namespace["memory"]
+            
 
-	if brainfix[i] in "+-":
-		if i + 1 == length or brainfix[i] != brainfix[i + 1]:
-			print_operators(counter)
-			counter = 0
-	if brainfix[i] in "><":
-		if i + 1 == length or brainfix[i] != brainfix[i + 1]:
-			jprinter(jcounter)
-			jcounter = 0
-	i += 1
+        
 
 
-parsed.close()
-converted.close()
-print("Finish parsing.")
+def main():
+    source_path = sys.argv[1]
 
+    with open(source_path, "r") as source:
+        code = "".join(char for char in source.read() if char in "+-<>[],.")
 
+    print("Starting to parse. Saving results in parsed.txt")
+    with open("parsed.txt", "w") as parsed:
+        parse(code, parsed)
 
+    print("Starting transpiler")
+    with open("converted.py", "w") as converted:
+        transpile(code, converted)
+    
+    with open("converted.py", "r") as work_on, open("memory_map","w") as outfile:
+        result = memory_map(work_on)
+        outfile.write(str(result))    
 
+    print("Finish parsing.")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+if __name__ == "__main__":
+    main()

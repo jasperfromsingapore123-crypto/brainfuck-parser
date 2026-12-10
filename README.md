@@ -1,4 +1,4 @@
-\Brainfuck is an esoteric programming language created by Urban Müller in 1993 to see how small a compiler could be. It is Turing-complete, meaning it can compute anything a standard computer can, but its extreme minimalism makes real-world programs long and notoriously hard to read.
+Brainfuck is an esoteric programming language created by Urban Müller in 1993 to see how small a compiler could be. It is Turing-complete, meaning it can compute anything a standard computer can, but its extreme minimalism makes real-world programs long and notoriously hard to read.
 
 How It Works
 
