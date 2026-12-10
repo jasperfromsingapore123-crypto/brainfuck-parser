@@ -160,10 +160,11 @@ def main():
     print("Starting transpiler")
     with open("converted.py", "w") as converted:
         transpile(code, converted)
-    
+    '''
     with open("converted.py", "r") as work_on, open("memory_map","w") as outfile:
         result = memory_map(work_on)
-        outfile.write(str(result))    
+        outfile.write(str(result))                                                          #definitely this issue, but idk what
+    '''
 
     print("Finish parsing.")
 
